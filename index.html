@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>通过分母不超过N的近似狄利克雷函数表现勒贝格积分合理性</title>
+    <style>
+      body { font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 2rem auto; max-width: 960px; color: #222; padding: 0 1rem; }
+      .note { background: #eef4fb; border-radius: 6px; padding: .8rem 1rem; }
+      .params { background: #f6f8fa; border: 1px solid #dde3ea; border-radius: 6px; padding: 1rem 1.2rem; }
+      .params label { display: block; margin: .4rem 0; }
+      .params input { width: 100%; padding: .4rem .6rem; font-family: Consolas, monospace; font-size: 14px;
+                      border: 1px solid #bbb; border-radius: 4px; box-sizing: border-box; }
+      .hint { color: #666; font-size: .9rem; }
+      details { margin-top: 1.2rem; }
+      textarea { width: 100%; height: 260px; font-family: Consolas, "Courier New", monospace; font-size: 14px;
+		 padding: .6rem; box-sizing: border-box; border: 1px solid #bbb; border-radius: 4px; }
+      button { margin-top: .5rem; padding: .4rem 1.2rem; font-size: .95rem; cursor: pointer; }
+      table { border-collapse: collapse; margin-top: 1rem; }
+      th, td { border: 1px solid #bbb; padding: .35rem .8rem; text-align: right; font-family: Consolas, monospace; }
+      th { background: #f0f3f6; }
+      .err { color: #b00020; white-space: pre-wrap; margin-top: 1rem; }
+    </style>
+  </head>
+  <body>
+
+    <h1>通过分母不超过N的近似狄利克雷函数表现勒贝格积分合理性</h1>
+
+    <h2>实验设计</h2>
+    <p>为了简化，只考虑二维平面的函数。</p>
+    <p>黎曼积分是通过一系列竖直的长方形来近似计算函数面积的，勒贝格积分是通过横向聚合后的一系列水平的长方形来近似面积的。</p>
+    <p>由于数学意义下的实验主要是代码运算，而计算机只能算离散的值，查询AI后这里用“截断狄利克雷函数”并求黎曼上下和比较合适。</p>
+    <p>所谓“截断狄利克雷函数”，就是在[0,1]区间内，给定一个正整数n，x为所有分母不超过n的分数(实际当然去重)时对应的y值为1，否则为0。</p>
+    <p>这种情况下由于这个长为1的区间中只有至多1+2+...+n个点为1，所以黎曼积分求值只需要分出至多(1+2+...+n)+1段即可，由于只在端点处取1其它地方都是0故结果必然为0。而勒贝格积分求值这有限离散个点的测度为0，其它地方又全是0，所以结果也是0。</p>
+    <p>为了代码方便，仅考虑[0,1)，并将其分成m段，即[0,1/m),[1/m,2/m),...,[(m-2)/m, (m-1)/m),[(m-1)/m,1)。其中包含“截断狄利克雷函数”取1的点的段整段值都是1，不包含所述点的整段值都是0。</p>
+    <p>这样就可以算黎曼上和，反之，把包含取0点的整段取0，不包含的取1可以算黎曼下和。由于只有离散的点是1，所以这m段的黎曼下和值都是0，故黎曼下和必定为0。因此这里只计算给定n和m时的黎曼上和。</p>
+
+    <h2>期望结果和实验限制</h2>
+    <p>如果代码正确，对固定的 n，随着 m 增大，上和应越来越小。</p>
+    <p>且当 m 足够大时，对应上和为 s，任取一个大于 1 的 p，用 pm 代替 m 得到的上和应为 s/p。</p>
+    <p>也就是说，本实验实际验证的是：截断狄利克雷函数的黎曼积分很可能为 0，或者说在给出的几组 n、m 上均契合数学结果。</p>
+    <div class="note">
+      <p>本实验也有诸多限制：</p>
+      <ol>
+	<li>无法验证正常的狄利克雷函数黎曼不可积，因为计算机数值运算无法表示“极限”概念。</li>
+	<li>无法验证具体的 m 足够大是多大。</li>
+      </ol>
+    </div>
+
+    <h2>代码验证</h2>
+    <div class="params">
+      <label>n 的取值（逗号分隔，截断狄利克雷函数的最大正整数分母）
+	<input id="nList" value="5, 13, 30">
+      </label>
+      <label>m 的取值（逗号分隔，区间等分段数）
+	<input id="mList" value="10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000">
+      </label>
+      <p class="hint">修改上面的数字后，表格会自动更新，也可以通过下面的“计算”按钮手动刷新。</p>
+      <button id="run">计算</button>
+    </div>
+
+    <div id="out"></div>
+
+    <p class="hint">以下是可供修改的实际计算代码，其中的N，M是前面n，m取值的列表。生成表格要求用<code>return</code>关键词输出一个嵌套的双层列表，其第一个子列表将成为表头。一般来说，本实验的重做只需要修改前面的n，m取值。</p>
+
+    <textarea id="code">
+function upperSums(n, m) {
+  const hit = new Uint8Array(m);
+  let cnt = 0;
+
+  for (let q = 1; q <= n; q++) {
+    for (let p = 0; p < q; p++) {
+      const k = Math.floor(p * m / q);
+      if (!hit[k]) {
+        hit[k] = 1;
+        cnt++;
+      }
+    }
+  }
+
+  return cnt / m;
+}
+
+const rows = [["m", ...N.map(n => "n=" + n)]];
+
+for (const m of M) {
+  rows.push([m, ...N.map(n => upperSums(n, m))]);
+}
+
+return rows;</textarea>
+
+    <h2>结果分析</h2>
+    <p>可以看到对于n=30以内，m=1000已经足够大，满足期望中的pm内容。</p>
+    <p>同时随着m增大，黎曼上和也确实越来越小。</p>
+    <p>综合这两点当m趋向于无穷的时候，黎曼上和趋向于0，导致相应的截断狄利克雷函数的黎曼积分为0。</p>
+    <p>从这里似乎可以得出，只要有关于n足够大的m，则对n趋向于无穷得到的真正的狄利克雷函数，其黎曼积分在需要时也应当定义为0或者说趋于0。</p>
+    <p>问题在于，黎曼积分并不真的能处理无限小的宽，或者说无穷大的m。</p>
+    <p>准确的说，它可以处理任意大的m，但无法处理无穷大的m，而在真正的狄利克雷函数内，由于稠密性的存在，积分方式必须要可以处理无穷大的m才能对其积分。</p>
+    <p>那为什么勒贝格积分和相伴的测度可以准确定义这样的函数积分呢？因为它实际上帮黎曼积分进行了定义域上的整理，将取1的部分聚在一起统一处理，避免了无穷大乘无穷小的问题。</p>
+    
+    <script>
+      const $ = id => document.getElementById(id);
+
+      function parseList(text) {
+	  const nums = text.split(/[,，\s]+/).filter(s => s.length > 0).map(Number);
+	  if (nums.length === 0 || nums.some(x => !Number.isInteger(x) || x < 1)) {
+	      throw new Error("n 和 m 都必须是正整数，并用逗号分隔。");
+	  }
+	  return nums;
+      }
+
+      function renderTable(rows) {
+	  const table = document.createElement("table");
+	  rows.forEach((row, i) => {
+	      const tr = document.createElement("tr");
+	      row.forEach((cell, j) => {
+		  const el = document.createElement(i === 0 ? "th" : "td");
+		  el.textContent = String(cell);
+		  tr.appendChild(el);
+	      });
+	      table.appendChild(tr);
+	  });
+	  return table;
+      }
+
+      function run() {
+	  $("out").innerHTML = "";
+
+	  try {
+	      const N = parseList($("nList").value);
+	      const M = parseList($("mList").value);
+	      const rows = new Function("N", "M", $("code").value)(N, M);
+	      $("out").appendChild(renderTable(rows));
+	  } catch (e) {
+	      const span = document.createElement("span");
+	      span.className = "err";
+	      span.textContent = String(e.message || e);
+	      $("out").appendChild(span);
+	  } finally {
+	      console.log = originalLog;
+	  }
+      }
+
+      $("run").addEventListener("click", run);
+      $("nList").addEventListener("change", run);
+      $("mList").addEventListener("change", run);
+
+      run();
+      </script>
+  </body>
+</html>
